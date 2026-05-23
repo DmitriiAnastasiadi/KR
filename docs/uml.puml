@@ -1,0 +1,77 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+package "API" {
+  interface IDeferredDeletionModule {
+    +SoftDelete(filePath): FileId
+    +RestoreFile(fileId): void
+    +PurgeExpiredFiles(): size_t
+    +GetDeletedFiles(): vector<DeletedFileMetadata>
+  }
+
+  class DeferredDeletionModule
+}
+
+package "Core" {
+  class DeferredDeletionOrchestrator {
+    +SoftDelete(filePath): FileId
+    +RestoreFile(fileId): void
+    +PurgeExpiredFiles(): size_t
+    +GetDeletedFiles(): vector<DeletedFileMetadata>
+  }
+
+  interface IRetentionPolicy {
+    +CalculateExpiration(deletedAt): time_point
+  }
+
+  class DefaultRetentionPolicy
+}
+
+package "Ports" {
+  interface IDeletedFileRepository
+  interface IFileSystem
+  interface ILogger
+  interface IPathValidator
+}
+
+package "Adapters" {
+  class PostgresDeletedFileRepository
+  class SafeFileSystem
+  class FileLogger
+  class PathValidator
+}
+
+package "CleanupService" {
+  class CleanupService {
+    +Start(): void
+    +Stop(): void
+    +IsRunning(): bool
+  }
+}
+
+class DeletedFileMetadata {
+  +id: UUID
+  +originalPath: path
+  +storagePath: path
+  +deletedAt: time_point
+  +expiresAt: time_point
+  +restored: bool
+  +fileSize: uintmax_t
+}
+
+IDeferredDeletionModule <|.. DeferredDeletionModule
+DeferredDeletionModule *-- DeferredDeletionOrchestrator
+DeferredDeletionModule *-- CleanupService
+DeferredDeletionOrchestrator --> IDeletedFileRepository
+DeferredDeletionOrchestrator --> IFileSystem
+DeferredDeletionOrchestrator --> ILogger
+DeferredDeletionOrchestrator --> IPathValidator
+DeferredDeletionOrchestrator --> IRetentionPolicy
+IRetentionPolicy <|.. DefaultRetentionPolicy
+IDeletedFileRepository <|.. PostgresDeletedFileRepository
+IFileSystem <|.. SafeFileSystem
+ILogger <|.. FileLogger
+IPathValidator <|.. PathValidator
+IDeletedFileRepository --> DeletedFileMetadata
+
+@enduml
